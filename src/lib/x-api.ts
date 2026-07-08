@@ -71,6 +71,13 @@ export interface XTrendsResponse {
   data?: { trends: XTrend[]; location: string }[];
 }
 
+export interface XDataSourceDetails {
+  name: string;
+  endpoint: string;
+  cost?: string;
+  limitations: string[];
+}
+
 export class XApiError extends Error {
   status: number;
   body: unknown;
@@ -88,9 +95,21 @@ export class XApiClient {
 
   constructor(bearerToken: string) {
     if (!bearerToken) {
-      throw new XApiError('X API bearer token is required', 401);
+      throw new XApiError('API token is required', 401);
     }
     this.bearerToken = bearerToken;
+  }
+
+  getDataSourceDetails(): XDataSourceDetails {
+    return {
+      name: 'X/Twitter API v2 (recent search)',
+      endpoint: 'GET /2/tweets/search/recent',
+      cost: '$0.005 per post read (pay-per-use)',
+      limitations: [
+        'X API recent search covers only the last 7 days',
+        'Trend API availability depends on your X API access level',
+      ],
+    };
   }
 
   private async request<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {

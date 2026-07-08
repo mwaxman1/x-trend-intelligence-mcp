@@ -3,13 +3,13 @@
  *
  * - Listens on process.env.PORT || 3000
  * - Exposes POST /mcp with StreamableHTTPServerTransport (SSE streaming)
- * - Per-request token extraction (Authorization / x-api-key / x-api-bearer)
- *   falling back to X_API_BEARER_TOKEN env var
+ * - Per-request source and token extraction for direct X API or Xquik mode
+ * - X_API_BEARER_TOKEN fallback for direct X API mode
  * - Stateless: fresh McpServer + transport per request, cleanup on response close
  */
 
 import http from 'node:http';
-import { createServer, extractBearerToken } from './index.js';
+import { createServer, extractAuthContext } from './index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -36,7 +36,7 @@ function readBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-/** Copy raw headers into a plain record for extractBearerToken. */
+/** Copy raw headers into a plain record for source-aware authentication. */
 function getHeaders(req: IncomingMessage): Record<string, string | string[] | undefined> {
   const headers: Record<string, string | string[] | undefined> = {};
   for (const [key, value] of Object.entries(req.headers ?? {})) {
@@ -71,9 +71,9 @@ async function handleMcpRequest(req: IncomingMessage, res: ServerResponse) {
 
   // Extract token: request headers first, then env fallback
   const headers = getHeaders(req);
-  let token = extractBearerToken(headers);
-  if (!token) {
-    token = process.env.X_API_BEARER_TOKEN ?? '';
+  const auth = extractAuthContext(headers);
+  if (!auth.token && auth.source === 'x-api') {
+    auth.token = process.env.X_API_BEARER_TOKEN ?? '';
   }
 
   // Read and parse body
@@ -92,7 +92,7 @@ async function handleMcpRequest(req: IncomingMessage, res: ServerResponse) {
   }
 
   // Fresh server per request — token encapsulated, no global state
-  const server = createServer(token);
+  const server = createServer(auth);
 
   // Stateless transport — JSON responses (match Vercel endpoint for MCPize gateway compatibility)
   // enableJsonResponse: true returns plain JSON instead of SSE streams, which is

@@ -6,6 +6,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { XApiClient, XApiError } from './lib/x-api.js';
+import { XquikApiClient } from './lib/xquik-api.js';
 import { analyzeCompetitorSentiment } from './tools/competitor-sentiment.js';
 import { trackBrandMentions } from './tools/brand-mentions.js';
 import { detectTrendingTopics } from './tools/trending-topics.js';
@@ -44,11 +45,52 @@ export function extractBearerToken(headers: Record<string, string | string[] | u
   return '';
 }
 
+export type XDataSource = 'x-api' | 'xquik';
+
+export interface AuthContext {
+  token: string;
+  source: XDataSource;
+}
+
+export function extractAuthContext(headers: Record<string, string | string[] | undefined>): AuthContext {
+  const source = getHeader(headers, 'x-data-source').toLowerCase() === 'xquik' ? 'xquik' : 'x-api';
+  if (source === 'xquik') {
+    return {
+      source,
+      token: getHeader(headers, 'x-xquik-api-key') || getHeader(headers, 'x-api-key') || extractBearerToken(headers),
+    };
+  }
+
+  return {
+    source,
+    token: extractBearerToken(headers),
+  };
+}
+
+function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
+  const value = headers[name];
+  if (Array.isArray(value)) {
+    return value[0] ?? '';
+  }
+  return value ?? '';
+}
+
+function createXClient(auth: AuthContext): XApiClient {
+  if (auth.source === 'xquik') {
+    return new XquikApiClient(auth.token);
+  }
+
+  return new XApiClient(auth.token);
+}
+
 /**
  * Create the MCP server with all tools registered.
  * The token is scoped to this server instance — no global state, no cross-request leakage.
  */
-export function createServer(token: string): McpServer {
+export function createServer(authOrToken: AuthContext | string): McpServer {
+  const auth: AuthContext = typeof authOrToken === 'string'
+    ? { token: authOrToken, source: 'x-api' }
+    : authOrToken;
   const server = new McpServer({
     name: 'x-trend-intelligence',
     version: '1.0.0',
@@ -65,9 +107,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required. Provide it via Authorization header.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await analyzeCompetitorSentiment(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -87,9 +127,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await trackBrandMentions(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -109,9 +147,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await detectTrendingTopics(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -131,9 +167,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await compareShareOfVoice(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -153,9 +187,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await identifyComplaints(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -175,9 +207,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await monitorKeywordFrequency(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -196,9 +226,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await analyzeInfluencerReach(client, params);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (err) {
@@ -221,9 +249,7 @@ export function createServer(token: string): McpServer {
     },
     async (params) => {
       try {
-        if (!token) throw new XApiError('X API bearer token required.', 401);
-
-        const client = new XApiClient(token);
+        const client = createXClient(auth);
         const result = await exportIntelligenceReport(client, params);
         return { content: [{ type: 'text', text: result.markdown }] };
       } catch (err) {
@@ -241,12 +267,12 @@ export function createServer(token: string): McpServer {
 function formatError(err: unknown): { content: { type: 'text'; text: string }[]; isError: boolean } {
   if (err instanceof XApiError) {
     const errorBody = {
-      error: 'X API Error',
+      error: 'Data source error',
       message: err.message,
       status: err.status,
       ...(err.status === 429 && { hint: 'Rate limit exceeded. Wait before retrying.' }),
-      ...(err.status === 401 && { hint: 'Invalid or missing bearer token. Provide via Authorization header.' }),
-      ...(err.status === 403 && { hint: 'Your X API access level does not include this endpoint.' }),
+      ...(err.status === 401 && { hint: 'Invalid or missing API token. Check the selected source and credential header.' }),
+      ...(err.status === 403 && { hint: 'The selected source does not allow this operation.' }),
     };
     return { content: [{ type: 'text', text: JSON.stringify(errorBody, null, 2) }], isError: true };
   }
