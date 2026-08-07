@@ -7,3 +7,5 @@ api/*.js
 *.log
 .DS_Store
 .vercel
+
+.mcpize/

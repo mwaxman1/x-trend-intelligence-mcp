@@ -94,9 +94,12 @@ async function handleMcpRequest(req: IncomingMessage, res: ServerResponse) {
   // Fresh server per request — token encapsulated, no global state
   const server = createServer(token);
 
-  // Stateless transport — no sessions, SSE streaming by default
+  // Stateless transport — JSON responses (match Vercel endpoint for MCPize gateway compatibility)
+  // enableJsonResponse: true returns plain JSON instead of SSE streams, which is
+  // essential for the Supabase Edge Function gateway to proxy without hanging/crashing.
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
+    enableJsonResponse: true,
   });
 
   try {
