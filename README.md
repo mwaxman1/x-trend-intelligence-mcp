@@ -21,7 +21,8 @@ An MCP (Model Context Protocol) server that provides deterministic social intell
 
 ### Prerequisites
 
-- An X API bearer token (get one at [developer.x.com](https://developer.x.com))
+- An X API bearer token (get one at [developer.x.com](https://developer.x.com)),
+  or an Xquik API key for search-backed tools
 - An MCP-compatible AI tool (Claude Desktop, Cursor, ChatGPT, etc.)
 
 ### Installation
@@ -40,6 +41,36 @@ Add the MCP server URL to your AI tool's MCP configuration:
   }
 }
 ```
+
+### Optional Xquik Source Mode
+
+The server can use Xquik for tools that only need tweet search. Set the source
+and API-key headers on the MCP connection:
+
+```json
+{
+  "mcpServers": {
+    "x-trend-intelligence": {
+      "url": "https://x-trend-intelligence-mcp.vercel.app/api/mcp",
+      "headers": {
+        "x-data-source": "xquik",
+        "x-xquik-api-key": "YOUR_XQUIK_API_KEY"
+      }
+    }
+  }
+}
+```
+
+Xquik mode supports these search-backed tools:
+
+- `analyze_competitor_sentiment`
+- `track_brand_mentions`
+- `compare_share_of_voice`
+- `identify_complaints`
+- `monitor_keyword_frequency`
+- `export_intelligence_report`
+
+Use direct X API mode for profile timelines, tweet lookup, and trends.
 
 ### Usage
 
@@ -66,7 +97,7 @@ BYO X API bearer token. X API costs ($0.005/post read) are billed by X directly.
 - **Language:** TypeScript / Node.js
 - **Hosting:** Vercel serverless functions
 - **Sentiment:** Deterministic keyword lexicon (no LLM API costs)
-- **Auth:** X API bearer token via Authorization header
+- **Auth:** Request-scoped X API bearer token or Xquik API key
 
 ## Why X-Trend Intelligence?
 
