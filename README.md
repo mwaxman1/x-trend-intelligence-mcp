@@ -1,89 +1,102 @@
-# X-Trend Intelligence Agent
+# X-Trend Intelligence MCP
 
-> Ask your AI agent what the world thinks about your competitors.
+An MCP server that lets an AI assistant answer competitive questions about X (Twitter) directly:
+"What are people complaining about with Notion this week?" or "Figma vs. Sketch, who's getting
+talked about?" No dashboard, no separate login.
 
-An MCP (Model Context Protocol) server that provides deterministic social intelligence tools for AI agents (Claude, Cursor, ChatGPT). Instead of a dashboard, it exposes tools that AI agents can call to get competitor sentiment, trend analysis, and brand monitoring from X/Twitter.
+## Problem
 
-## Features
+Social listening tools are built for an analyst sitting in a dashboard, and they are priced for
+it (Brandwatch and Talkwalker run from hundreds of dollars a month into five figures a year).
+The people who want a quick read on a competitor already work inside Claude, Cursor or ChatGPT.
+The official X MCP server exposes raw API calls, so the assistant gets a pile of posts and has to
+do the analysis itself, differently every time.
 
-8 intelligence tools, no LLM dependency:
+## What it does
 
-1. **analyze_competitor_sentiment** — Score sentiment of X posts mentioning a competitor
-2. **track_brand_mentions** — Monitor brand mention volume and engagement over time
-3. **detect_trending_topics** — Get X trends and identify rising topics by post volume
-4. **compare_share_of_voice** — Compare mention counts and engagement for 2-5 competitors
-5. **identify_complaints** — Find categorized complaints about a brand on X
-6. **monitor_keyword_frequency** — Track keyword appearance frequency over time
-7. **analyze_influencer_reach** — Analyze an X user's profile, engagement rates, top content
-8. **export_intelligence_report** — Generate a combined markdown intelligence report
+It wraps the X API v2 with eight analysis tools an assistant can call:
 
-## Quick Start
+| Tool | Answers |
+|---|---|
+| `analyze_competitor_sentiment` | How do people feel about a competitor right now? (score from -1 to +1, breakdown, top posts) |
+| `track_brand_mentions` | How much is a brand being talked about, and is engagement going up or down? |
+| `detect_trending_topics` | What's trending for a location? |
+| `compare_share_of_voice` | Who gets the most mentions and engagement among 2 to 5 competitors? |
+| `identify_complaints` | What are the complaints about a brand, grouped by category, with links to the posts? |
+| `monitor_keyword_frequency` | How often does a keyword show up over a time window? |
+| `analyze_influencer_reach` | How big is an account's reach, what's its engagement rate, and which posts did best? |
+| `export_intelligence_report` | All of the above for one brand, written up as a markdown report |
 
-### Prerequisites
+## How it works
 
-- An X API bearer token (get one at [developer.x.com](https://developer.x.com))
-- An MCP-compatible AI tool (Claude Desktop, Cursor, ChatGPT, etc.)
+- **Deterministic scoring, no LLM inside.** Sentiment uses a fixed positive/negative keyword
+  lexicon (`src/lib/sentiment.ts`); complaints are bucketed by keyword rules
+  (`src/lib/utils.ts`). The same posts always give the same score, there's no per-token cost,
+  and anyone can read exactly why a post counted as negative. The assistant that calls the tool
+  does the interpretation.
+- **Bring your own X token.** Each request carries the caller's X API bearer token in the
+  `Authorization` (or `x-api-key`) header. The server never stores it, and X bills the caller
+  directly for reads.
+- **One fresh server per request.** `createServer(token)` in `src/index.ts` builds a new
+  `McpServer` with the token scoped to that instance, so nothing leaks between requests. This
+  also fixed a production bug: reusing one server across serverless invocations throws "Already
+  connected to a transport".
+- **Stateless Streamable HTTP with JSON responses.** Serverless functions hang on open SSE
+  streams until the platform timeout, so both entry points run the MCP transport in stateless
+  mode with `enableJsonResponse: true`.
+- **Two entry points over one core.** `api/mcp.ts` is the Vercel serverless function;
+  `src/server.ts` is a plain Node HTTP server (`POST /mcp`) for local use and the MCPize
+  marketplace runtime. Both call the same `createServer`.
+- **Thin API client.** `src/lib/x-api.ts` covers the three X v2 endpoints the tools need
+  (`/tweets/search/recent`, `/users/by/username/:name`, `/trends`) and turns X errors into
+  readable tool errors. A missing token comes back as a 401 with a hint, not a stack trace.
 
-### Installation
+## Stack
 
-Add the MCP server URL to your AI tool's MCP configuration:
+TypeScript (strict, ESM), Node 20+, `@modelcontextprotocol/sdk`, Zod for tool input schemas,
+Vercel serverless functions. Two runtime dependencies.
+
+## Run it
+
+Use the hosted endpoint by adding it to your MCP client config:
 
 ```json
 {
   "mcpServers": {
     "x-trend-intelligence": {
       "url": "https://x-trend-intelligence-mcp.vercel.app/api/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_X_API_TOKEN"
-      }
+      "headers": { "Authorization": "Bearer YOUR_X_API_BEARER_TOKEN" }
     }
   }
 }
 ```
 
-### Usage
+Or run it locally:
 
-Once connected, just ask your AI agent:
+```bash
+npm ci
+npm run build
+PORT=3000 npm start            # serves POST http://localhost:3000/mcp
+```
 
-- "What are the top 3 complaints about Notion in the last 48 hours?"
-- "How has sentiment around Linear shifted this week?"
-- "Compare share of voice: Figma vs Adobe XD vs Sketch"
-- "Which trending topics overlap with project management tools?"
+Smoke test (lists the eight tools; calling one needs a real X token):
 
-Your AI agent calls our tools directly. No dashboard needed.
+```bash
+curl -s -X POST http://localhost:3000/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
 
-## Pricing
+Health check for the hosted copy: https://x-trend-intelligence-mcp.vercel.app/api/health
 
-- **Starter:** $29/mo — 1,000 API calls/mo
-- **Pro:** $99/mo — 5,000 API calls/mo
-- **Enterprise:** Custom — unlimited calls, custom sentiment lexicon
+## Status
 
-BYO X API bearer token. X API costs ($0.005/post read) are billed by X directly.
-
-## Architecture
-
-- **Protocol:** MCP over Streamable HTTP
-- **Language:** TypeScript / Node.js
-- **Hosting:** Vercel serverless functions
-- **Sentiment:** Deterministic keyword lexicon (no LLM API costs)
-- **Auth:** X API bearer token via Authorization header
-
-## Why X-Trend Intelligence?
-
-| Tool | Price | MCP-native | Sentiment | Dashboard required |
-|---|---|---|---|---|
-| X-Trend Intelligence | $29/mo | ✓ | ✓ Deterministic | No |
-| Brandwatch | $25K+/yr | ✗ | ✓ LLM-based | Yes |
-| Talkwalker | $500+/mo | ✗ | ✓ LLM-based | Yes |
-| Mention | $29/mo | ✗ | Basic | Yes |
+Version 1.0, live on Vercel. The problem framing, competitive comparison and pricing model are
+in [PRODUCT_SPEC.md](PRODUCT_SPEC.md); the marketplace listing copy is in
+[MARKETPLACE_LISTING.md](MARKETPLACE_LISTING.md). The keyword lexicon is the known weak spot:
+it misses sarcasm and domain vocabulary. That was a deliberate trade for zero inference cost and
+scores anyone can audit. There is no automated test suite yet.
 
 ## License
 
 MIT
-
-## Links
-
-- **Live MCP endpoint:** https://x-trend-intelligence-mcp.vercel.app/api/mcp
-- **Health check:** https://x-trend-intelligence-mcp.vercel.app/api/health
-- **Landing page:** https://x-trend-intelligence-mcp.vercel.app/
-- **Product spec:** [PRODUCT_SPEC.md](./PRODUCT_SPEC.md)

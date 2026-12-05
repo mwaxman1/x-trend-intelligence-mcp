@@ -187,8 +187,8 @@ X-Trend Intelligence Agent is an MCP server that wraps the X API v2 with determi
 
 | File | Location |
 |---|---|
-| MCP server source | `/home/mike/projects/x-trend-intelligence-mcp/` |
-| Product spec | `/home/mike/projects/x-trend-intelligence-mcp/PRODUCT_SPEC.md` |
+| MCP server source | [`src/`](src/) and [`api/`](api/) |
+| Product spec | this file |
 
 ---
 
