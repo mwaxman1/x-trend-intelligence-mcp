@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    .box { fill: #f6f8fa; stroke: #57606a; stroke-width: 1.5; rx: 8; }
+    .entry { fill: #eef6fd; stroke: #4a7fb5; stroke-width: 1.5; rx: 8; }
+    .core { fill: #f0f4ff; stroke: #5966a8; stroke-width: 1.5; rx: 8; }
+    .tools { fill: #fffaf0; stroke: #a8834a; stroke-width: 1.5; rx: 8; }
+    .lib { fill: #f1faf4; stroke: #4f8a63; stroke-width: 1.5; rx: 8; }
+    .external { fill: #f4f4f4; stroke: #333333; stroke-width: 2; stroke-dasharray: none; rx: 8; }
+    .dashed { fill: #fbfbfb; stroke: #8c959f; stroke-width: 1.8; stroke-dasharray: 7 5; rx: 10; }
+    .label { font-size: 13px; font-weight: 700; fill: #1f2328; }
+    .item { font-size: 12px; font-weight: 700; fill: #1f2328; }
+    .sub { font-size: 11.5px; fill: #3b434b; }
+    .mono { font-family: Menlo, Consolas, monospace; font-size: 11px; fill: #24292f; }
+    .note { font-size: 11.5px; font-style: italic; fill: #57606a; }
+    .arrow { stroke: #57606a; stroke-width: 1.6; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#57606a"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="780" fill="#ffffff"/>
+
+  <text x="40" y="38" class="label" font-size="20">X-Trend Intelligence MCP — architecture (from source, 2026-12-06)</text>
+
+  <!-- Row 1: client -->
+  <rect x="40" y="64" width="800" height="44" class="box"/>
+  <text x="60" y="91" class="label">MCP client (Claude, Cursor, ChatGPT)</text>
+
+  <line x1="440" y1="108" x2="440" y2="135" class="arrow" marker-end="url(#arrowhead)"/>
+  <text x="452" y="126" class="sub">POST /mcp or /api/mcp, token in request headers</text>
+
+  <!-- Row 2: entry points -->
+  <rect x="40" y="140" width="250" height="88" class="entry"/>
+  <text x="52" y="164" class="label">api/mcp.ts</text>
+  <text x="52" y="184" class="sub">Vercel serverless function</text>
+  <text x="52" y="202" class="sub">401 if no token header</text>
+  <text x="52" y="220" class="sub">stateless JSON response</text>
+
+  <rect x="315" y="140" width="250" height="88" class="entry"/>
+  <text x="327" y="164" class="label">src/server.ts</text>
+  <text x="327" y="184" class="sub">Node HTTP server</text>
+  <text x="327" y="202" class="sub">POST /mcp, GET /health</text>
+  <text x="327" y="220" class="sub">env fallback X_API_BEARER_TOKEN</text>
+
+  <rect x="590" y="140" width="250" height="88" class="entry"/>
+  <text x="602" y="164" class="label">api/health.ts</text>
+  <text x="602" y="182" class="sub">health JSON; public/index.html</text>
+  <text x="602" y="200" class="sub">static landing page</text>
+  <text x="602" y="218" class="sub">no JS calls to the API</text>
+
+  <line x1="165" y1="228" x2="165" y2="264" class="arrow" marker-end="url(#arrowhead)"/>
+  <line x1="440" y1="228" x2="440" y2="264" class="arrow" marker-end="url(#arrowhead)"/>
+  <line x1="715" y1="228" x2="715" y2="264" class="arrow" marker-end="url(#arrowhead)"/>
+
+  <!-- Row 3: core -->
+  <rect x="40" y="268" width="800" height="76" class="core"/>
+  <text x="60" y="292" class="label">src/index.ts — createServer(token)</text>
+  <text x="60" y="314" class="sub">fresh McpServer per request; registers the 8 tools;</text>
+  <text x="60" y="332" class="sub">formatError adds hints for 401, 403 and 429</text>
+
+  <line x1="440" y1="344" x2="440" y2="376" class="arrow" marker-end="url(#arrowhead)"/>
+
+  <!-- Row 4: tools -->
+  <rect x="40" y="380" width="800" height="152" class="tools"/>
+  <text x="60" y="404" class="label">src/tools/ — the 8 tools</text>
+  <text x="60" y="426" class="mono">analyze_competitor_sentiment · competitor-sentiment.ts</text>
+  <text x="60" y="447" class="mono">track_brand_mentions · brand-mentions.ts</text>
+  <text x="60" y="468" class="mono">detect_trending_topics · trending-topics.ts</text>
+  <text x="60" y="489" class="mono">compare_share_of_voice · share-of-voice.ts</text>
+  <text x="440" y="426" class="mono">identify_complaints · complaints.ts</text>
+  <text x="440" y="447" class="mono">monitor_keyword_frequency · keyword-frequency.ts</text>
+  <text x="440" y="468" class="mono">analyze_influencer_reach · influencer-reach.ts</text>
+  <text x="440" y="489" class="mono">export_intelligence_report · intelligence-report.ts</text>
+  <text x="60" y="516" class="note">intelligence-report.ts calls trackBrandMentions, compareShareOfVoice and identifyComplaints</text>
+
+  <line x1="440" y1="532" x2="440" y2="564" class="arrow" marker-end="url(#arrowhead)"/>
+
+  <!-- Row 5: libs -->
+  <rect x="40" y="568" width="250" height="100" class="lib"/>
+  <text x="52" y="592" class="label">src/lib/sentiment.ts</text>
+  <text x="52" y="612" class="sub">fixed keyword lexicons</text>
+  <text x="52" y="630" class="sub">scoreTweet, scoreSentiment</text>
+  <text x="52" y="648" class="sub">no LLM</text>
+
+  <rect x="315" y="568" width="250" height="100" class="lib"/>
+  <text x="327" y="592" class="label">src/lib/utils.ts</text>
+  <text x="327" y="612" class="sub">engagement, grouping</text>
+  <text x="327" y="630" class="sub">getTopTweets, groupByDay,</text>
+  <text x="327" y="648" class="sub">categorizeComplaint rules</text>
+
+  <rect x="590" y="568" width="250" height="100" class="lib"/>
+  <text x="602" y="592" class="label">src/lib/x-api.ts</text>
+  <text x="602" y="612" class="sub">XApiClient, XApiError</text>
+  <text x="602" y="630" class="sub">5 X v2 endpoints</text>
+  <text x="602" y="648" class="sub">searchRecentTweetsAll paginates</text>
+
+  <line x1="440" y1="668" x2="440" y2="696" class="arrow" marker-end="url(#arrowhead)"/>
+  <text x="452" y="687" class="sub">caller's bearer token; X bills the caller</text>
+
+  <!-- Row 6: external -->
+  <rect x="40" y="700" width="800" height="48" class="external"/>
+  <text x="440" y="730" class="label" text-anchor="middle">X API v2 — https://api.x.com/2</text>
+
+  <!-- Boundary: deliberately not built -->
+  <rect x="880" y="140" width="290" height="612" class="dashed"/>
+  <text x="900" y="168" class="label" font-size="14">Deliberately not built</text>
+  <text x="900" y="200" class="item">1. Stored credentials or OAuth</text>
+  <text x="900" y="218" class="sub">   Caller brings their own token.</text>
+  <text x="900" y="246" class="item">2. LLM inference</text>
+  <text x="900" y="264" class="sub">   Keyword scoring only.</text>
+  <text x="900" y="292" class="item">3. Database or file persistence</text>
+  <text x="900" y="310" class="sub">   Nothing is stored.</text>
+  <text x="900" y="338" class="item">4. Sessions or SSE streaming</text>
+  <text x="900" y="356" class="sub">   GET /mcp returns 405.</text>
+  <text x="900" y="374" class="sub">   sessionIdGenerator: undefined,</text>
+  <text x="900" y="392" class="sub">   enableJsonResponse: true.</text>
+  <text x="900" y="420" class="item">5. Automated test suite</text>
+  <text x="900" y="438" class="sub">   None in src/ or api/.</text>
+  <text x="900" y="690" class="note">Checked against src/, api/ and package.json.</text>
+  <text x="900" y="708" class="note">No code in the tree implements these.</text>
+</svg>

@@ -4,6 +4,52 @@ An MCP server that lets an AI assistant answer competitive questions about X (Tw
 "What are people complaining about with Notion this week?" or "Figma vs. Sketch, who's getting
 talked about?" No dashboard, no separate login.
 
+## At a glance
+
+![Architecture](docs/architecture.svg)
+
+**What it is** — An MCP server exposing 8 tools over X API v2: sentiment, mentions, trends,
+share of voice, complaints, keyword frequency, influencer reach and a markdown report.
+Deterministic keyword scoring, no LLM, two runtime dependencies.
+
+**Who it's for** — People who want a quick read on a competitor from inside Claude, Cursor or
+ChatGPT, and who have their own X API bearer token.
+
+**How to run it**
+
+```bash
+npm ci && npm run build
+PORT=3000 npm start
+```
+
+Credential-free smoke test (`X_API_BEARER_TOKEN` unset):
+
+```bash
+curl -s http://localhost:3000/health
+curl -s -X POST http://localhost:3000/mcp -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}'
+curl -s -X POST http://localhost:3000/mcp -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+```
+
+Calling any tool needs a real token; the hosted `/api/mcp` answers 401 without one, even for `initialize`.
+
+**Deliberately not built**
+
+- Stored credentials or OAuth login — the caller brings their own X API bearer token.
+- LLM inference — sentiment is keyword scoring only.
+- Database or persistence — nothing is stored.
+- Sessions and SSE streaming — `GET /mcp` returns 405.
+- Automated tests — none in this repo.
+
+### Verified locally (2026-12-06)
+
+- `npm ci && npm run build` exited 0 on Node v22.23.4.
+- With `X_API_BEARER_TOKEN` unset, `PORT=3917 node dist/server.js` served `/health` (`status: ok`, `x-trend-intelligence-mcp`).
+- `initialize` returned serverInfo `x-trend-intelligence` 1.0.0; `tools/list` returned 8 tools.
+- `scoreTweet('Love the new release, setup was fast and easy')` → label `positive`, positive_words `[love, fast]`.
+- Tool calls that hit X were not run; no token was used.
+
 ## Problem
 
 Social listening tools are built for an analyst sitting in a dashboard, and they are priced for
